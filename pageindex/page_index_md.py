@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import os
+from pathlib import Path
 try:
     from .utils import *
 except:
@@ -132,20 +133,17 @@ def update_node_list_with_text_token_count(node_list, model=None):
     return result_list
 
 
+def _find_all_children(parent_index, parent_level, node_list):
+    """Find indices of all direct and indirect children of a node."""
+    children_indices = []
+    for i in range(parent_index + 1, len(node_list)):
+        if node_list[i]['level'] <= parent_level:
+            break
+        children_indices.append(i)
+    return children_indices
+
+
 def tree_thinning_for_index(node_list, min_node_token=None, model=None):
-    def find_all_children(parent_index, parent_level, node_list):
-        children_indices = []
-        
-        for i in range(parent_index + 1, len(node_list)):
-            current_level = node_list[i]['level']
-            
-            if current_level <= parent_level:
-                break
-                
-            children_indices.append(i)
-        
-        return children_indices
-    
     result_list = node_list.copy()
     nodes_to_remove = set()
     
@@ -159,7 +157,7 @@ def tree_thinning_for_index(node_list, min_node_token=None, model=None):
         total_tokens = current_node.get('text_token_count', 0)
         
         if total_tokens < min_node_token:
-            children_indices = find_all_children(i, current_level, result_list)
+            children_indices = _find_all_children(i, current_level, result_list)
             
             children_texts = []
             for child_index in sorted(children_indices):
@@ -213,7 +211,7 @@ def build_tree_from_nodes(node_list):
         if not stack:
             root_nodes.append(tree_node)
         else:
-            parent_node, parent_level = stack[-1]
+            parent_node, _parent_level = stack[-1]
             parent_node['nodes'].append(tree_node)
         
         stack.append((tree_node, current_level))
@@ -241,8 +239,9 @@ def clean_tree_for_output(tree_nodes):
 
 
 async def md_to_tree(md_path, if_thinning=False, min_token_threshold=None, if_add_node_summary='no', summary_token_threshold=None, model=None, if_add_doc_description='no', if_add_node_text='no', if_add_node_id='yes'):
-    with open(md_path, 'r', encoding='utf-8') as f:
-        markdown_content = f.read()
+    markdown_content = await asyncio.to_thread(
+        Path(md_path).read_text, encoding='utf-8'
+    )
     line_count = markdown_content.count('\n') + 1
 
     print(f"Extracting nodes from markdown...")
@@ -304,7 +303,6 @@ if __name__ == "__main__":
     import os
     import json
     
-    # MD_NAME = 'Detect-Order-Construct'
     MD_NAME = 'cognitive-load'
     MD_PATH = os.path.join(os.path.dirname(__file__), '..', 'examples/documents/', f'{MD_NAME}.md')
 
